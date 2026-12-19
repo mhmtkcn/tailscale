@@ -187,6 +187,20 @@ func runDNSStatus(ctx context.Context, args []string) error {
 	return nil
 }
 
+// magicDNSShadowsRoute reports whether the entire split DNS route is within
+// the tailnet's authoritative MagicDNS namespace.
+func magicDNSShadowsRoute(tailnet *tsdnsjsonv0.TailnetInfo, route string) bool {
+	if tailnet == nil || !tailnet.MagicDNSEnabled {
+		return false
+	}
+	suffix := strings.ToLower(strings.TrimSuffix(tailnet.MagicDNSSuffix, "."))
+	if suffix == "" {
+		return false
+	}
+	route = strings.ToLower(strings.TrimSuffix(route, "."))
+	return route == suffix || strings.HasSuffix(route, "."+suffix)
+}
+
 func formatDNSStatusText(data *tsdnsjsonv0.StatusResponse, all bool) string {
 	var sb strings.Builder
 
@@ -241,6 +255,9 @@ func formatDNSStatusText(data *tsdnsjsonv0.StatusResponse, all bool) string {
 				fmt.Fprintf(&sb, " (bootstrap: %v)", r.BootstrapResolution)
 			}
 			fmt.Fprintf(&sb, "\n")
+		}
+		if len(data.SplitDNSRoutes[k]) > 0 && magicDNSShadowsRoute(data.CurrentTailnet, k) {
+			fmt.Fprintf(&sb, "    Warning: MagicDNS takes precedence over this split DNS route (%s).\n", k)
 		}
 	}
 	fmt.Fprintf(&sb, "\n")
